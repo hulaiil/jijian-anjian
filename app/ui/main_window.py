@@ -21,6 +21,14 @@ ERROR_LABELS = {label: value for value, label in ERROR_POLICY_OPTIONS}
 ERROR_VALUES = {value: label for value, label in ERROR_POLICY_OPTIONS}
 
 
+def _fmt_size(size: int) -> str:
+    if size >= 1024 * 1024:
+        return f"{size / 1024 / 1024:.1f} MB"
+    if size >= 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size} B"
+
+
 def _window_icon() -> str | None:
     """打包后图标随 exe 解压到 _MEIPASS，源码运行时在项目 assets 下。"""
     candidates = []
@@ -379,6 +387,9 @@ class MainWindow(tk.Tk):
         tk.Label(head, text="运行日志", bg=theme.CARD, fg=theme.TEXT, font=(theme.FONT, 10, "bold")).pack(side="left")
         ttk.Button(head, text="清空日志", style="Ghost.TButton", command=self._clear_log).pack(side="right")
         ttk.Button(head, text="打开日志目录", style="Ghost.TButton", command=lambda: self._open_folder(storage.LOG_DIR)).pack(
+            side="right", padx=(0, 6)
+        )
+        ttk.Button(head, text="清理缓存", style="Ghost.TButton", command=self._clean_cache).pack(
             side="right", padx=(0, 6)
         )
 
@@ -933,6 +944,35 @@ class MainWindow(tk.Tk):
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
         self.log_text.configure(state="disabled")
+
+    def _clean_cache(self) -> None:
+        """清理运行日志与临时解压残留，不动序列 / 设置 / 导出脚本。"""
+        stats = storage.cache_stats()
+        log_count, log_bytes = stats["logs"]
+        temp_count, temp_bytes = stats["temp"]
+        total = log_bytes + temp_bytes
+        if total == 0:
+            self._flash("没有可清理的缓存", "info")
+            return
+
+        detail = (
+            f"运行日志：{log_count} 个（{_fmt_size(log_bytes)}）\n"
+            f"临时解压残留：{temp_count} 个（{_fmt_size(temp_bytes)}）"
+        )
+        if not messagebox.askyesno(
+            "清理缓存",
+            f"将清理以下内容：\n\n{detail}\n\n"
+            "不会删除你的动作序列、设置和导出的脚本。\n\n确定清理吗？",
+            parent=self,
+        ):
+            return
+
+        freed, removed = storage.clean_cache()
+        if removed == 0:
+            self._flash("清理失败：文件可能正被占用", "warn")
+            return
+        self._flash(f"已清理 {removed} 项，释放 {_fmt_size(freed)}", "ok")
+        self._log("ok", f"已清理缓存 {removed} 项，释放 {_fmt_size(freed)}")
 
     def _flash(self, message: str, level: str = "info") -> None:
         self._log(level, message)

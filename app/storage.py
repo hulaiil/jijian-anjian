@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -153,3 +155,73 @@ def append_run_log(lines: list[str]) -> None:
         pass
     with open(log_file, "a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n\n")
+
+
+# --------------------------------------------------------------------------- #
+# 缓存清理：只动运行日志与临时解压残留，不碰序列 / 设置 / 导出脚本
+# --------------------------------------------------------------------------- #
+def _run_logs() -> list[Path]:
+    return sorted(LOG_DIR.glob("run-*.log")) if LOG_DIR.exists() else []
+
+
+def _leftover_temp_dirs() -> list[Path]:
+    """单文件 exe 解压到 %TEMP%\\_MEIxxxx 的残留目录（跳过当前进程自己的）。"""
+    root = Path(tempfile.gettempdir())
+    if not root.exists():
+        return []
+    current = getattr(sys, "_MEIPASS", None)
+    current_path = Path(current).resolve() if current else None
+    leftovers: list[Path] = []
+    for item in root.glob("_MEI*"):
+        try:
+            if not item.is_dir():
+                continue
+            if current_path and item.resolve() == current_path:
+                continue
+            leftovers.append(item)
+        except OSError:
+            continue
+    return leftovers
+
+
+def cache_stats() -> dict[str, tuple[int, int]]:
+    """可清理内容的 (项数, 字节数)。"""
+    stats = {"logs": (0, 0), "temp": (0, 0)}
+    for file in _run_logs():
+        try:
+            stats["logs"] = (stats["logs"][0] + 1, stats["logs"][1] + file.stat().st_size)
+        except OSError:
+            pass
+    for folder in _leftover_temp_dirs():
+        size = 0
+        try:
+            for path in folder.rglob("*"):
+                if path.is_file():
+                    size += path.stat().st_size
+        except OSError:
+            pass
+        stats["temp"] = (stats["temp"][0] + 1, stats["temp"][1] + size)
+    return stats
+
+
+def clean_cache() -> tuple[int, int]:
+    """清理运行日志与临时残留，返回 (释放字节数, 清理项数)。"""
+    freed = 0
+    removed = 0
+    for file in _run_logs():
+        try:
+            size = file.stat().st_size
+            file.unlink()
+            freed += size
+            removed += 1
+        except OSError:
+            continue
+    for folder in _leftover_temp_dirs():
+        size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+        try:
+            shutil.rmtree(folder, ignore_errors=False)
+            freed += size
+            removed += 1
+        except OSError:
+            continue
+    return freed, removed
