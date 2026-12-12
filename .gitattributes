@@ -1,0 +1,10 @@
+# 统一换行符：.bat 必须保持 CRLF，否则 cmd 解析 goto 标签会出错
+* text=auto
+
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.bat text eol=crlf
+*.ico binary
+*.png binary
+*.exe binary
