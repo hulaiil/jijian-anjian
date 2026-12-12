@@ -42,10 +42,27 @@ DEFAULT_SETTINGS = {
 
 _INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
+MAX_LOG_BYTES = 2 * 1024 * 1024   # 单个日志超过 2MB 就轮转一份
+LOG_KEEP_DAYS = 14                # 只保留最近 14 天的运行日志
+
+
+def _prune_logs() -> None:
+    """启动时清掉过期日志，避免日志目录无限增长。"""
+    cutoff = time.time() - LOG_KEEP_DAYS * 86400
+    try:
+        for file in LOG_DIR.glob("*.log"):
+            if file.name == "crash.log":
+                continue
+            if file.stat().st_mtime < cutoff:
+                file.unlink()
+    except OSError:
+        pass
+
 
 def ensure_dirs() -> None:
     for folder in (CONFIG_DIR, SEQ_DIR, LOG_DIR, EXPORT_DIR):
         folder.mkdir(parents=True, exist_ok=True)
+    _prune_logs()
 
 
 def safe_name(name: str) -> str:
@@ -128,5 +145,11 @@ def append_run_log(lines: list[str]) -> None:
         return
     ensure_dirs()
     log_file = LOG_DIR / f"run-{time.strftime('%Y%m%d')}.log"
+    # 单日日志过大时轮转一份，避免长跑序列把文件撑得过大
+    try:
+        if log_file.exists() and log_file.stat().st_size >= MAX_LOG_BYTES:
+            os.replace(log_file, log_file.with_name(f"{log_file.stem}.1.log"))
+    except OSError:
+        pass
     with open(log_file, "a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n\n")
