@@ -22,7 +22,7 @@
 
 ### 方式一：直接运行 exe
 
-从 [Releases](../../releases) 下载 `按键序列工具.exe`，放到任意文件夹双击即可；如果 Releases 里还没有，可以按下方「自行打包 exe」自己生成。
+从 [Releases](../../releases/latest) 下载最新的 `jijian-anjian-vX.Y.Z.exe`，放到任意文件夹双击即可；如果 Releases 里还没有，可以按下方「自行打包 exe」自己生成。
 
 程序会在 exe 所在目录自动创建 `config/`、`logs/`、`exports/`，即插即用，不写注册表。
 
